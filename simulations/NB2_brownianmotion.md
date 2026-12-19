@@ -48,7 +48,7 @@ Als model gaan we uit van een deel van het volume van een fietsband die onder ee
 ```
 
 ```{solution} ex-recap-1
-### YOUR CODE HERE ###
+
 ```
 
 De simulatie die we gaan maken bevat maar twee dimensies. We kunnen het oppervlak per deeltje in deze simulatie daarom kiezen als het zojuist berekende $V_\text{molecuul}^{2/3}$.
@@ -88,12 +88,60 @@ Bekijk de waarde van `DT`. Hoe zorgt deze waaarde ervoor dat het onwaarschijnlij
 Onze simulatie modelleert dus een klein systeem zonder rekening te houden met de kracht tussen de luchtmoleculen. Je zult zien dat we toch al behoorlijk wat van de processor vragen om deze berekeningen te doen. Om een meer realistische modelsimulatie te maken is daarom een serieuze uitdaging, die veel wiskunde en programmeerervaring vraagt. Op dit ogenblik wordt dit bijvoorbeeld gevraagd bij een van de eerste opdrachten van het vak 'Computational Physics' van de master Applied Physics. 
 
 ```python tags=["NB2_init"] editable=true slideshow={"slide_type": ""}
-BOX_SIZE_0 = 10                # Hoogte en lengte startvolume
-N = 40                         # Aantal deeltjes
-V_0 = 1                        # Startsnelheid van deeltjes
-RADIUS = 0.3                   # Straal van moleculen
-DT = 0.1 * RADIUS / V_0        # Tijdstap om geen botsing te missen
+BOX_SIZE_0 = 10          # Breedte en hoogte: simulatie-lengte-eenheid
+N = 40                  # Aantal deeltjes: geen eenheid
+V_0 = 1                 # Snelheid: lengte-eenheid per tijdseenheid
+RADIUS = 0.3            # Straal: simulatie-lengte-eenheid
+DT = 0.1 * RADIUS / V_0  # Tijdstap: simulatie-tijdseenheid
+
+# Per stap legt een deeltje met snelheid V_0 een afstand
+# V_0 * DT = 0.1 * RADIUS af.
+# Dit is 5% van de diameter, waardoor botsingen minder
+# snel worden overgeslagen. Bij hogere snelheden moet
+# opnieuw worden gecontroleerd of DT klein genoeg is.
 ```
+
+```python
+#solution to excersice 1
+# Ideale gaswet: gemiddeld volume per molecuul
+k_B = 1.380649e-23  # constante van Boltzmann, J/K
+T = 293.0          # aangenomen kamertemperatuur, K
+p = 10 * 1e5       # druk: 10 bar in Pa
+
+V_molecuul = k_B * T / p  # gemiddeld volume per molecuul, m³
+ribbe = V_molecuul**(1/3)  # ribbe van een kubus met dit volume, m
+
+print(f"Gemiddeld volume per molecuul: {V_molecuul:.3e} m³")
+print(f"Ribbe van de kubus: {ribbe * 1e9:.2f} nm")
+```
+
+```python
+#solution to excersice 2
+
+k_B = 1.380649e-23  # J/K
+T = 293.0          # kamertemperatuur, K
+m = 4.8e-26        # benaderde massa van een luchtmolecuul, kg
+f = 2              # aantal dimensies
+
+v_rms = np.sqrt(f * k_B * T / m)
+
+print(f"Kwadratisch gemiddelde snelheid: {v_rms:.0f} m/s")
+```
+
+solution to excersice 3
+We gebruiken 40 deeltjes. De straal is 0,3 en de breedte van
+de doos is 10, beide in dezelfde lengte-eenheid.
+De diameter is dus 0,6: 6% van de breedte van de doos.
+Een verdere vraag ontbreekt in de opdrachttekst.
+
+```python
+
+```
+
+<!-- #region -->
+
+
+
 
 ### Particle class
 Ons `ParticleClass` definieert van een deeltje de massa $m$, snelheid $v$, positie $r$, en straal $R$. De positie moet per tijdstap bepaald worden. 
@@ -101,6 +149,7 @@ Ons `ParticleClass` definieert van een deeltje de massa $m$, snelheid $v$, posit
 Nieuw aan `ParticleClass` zijn twee properties, nl. `momentum` en `kin_energy`. Een property is eigenlijk een variabele die samenhangt met de waarde van andere variabelen binnen de klasse. Om de interne consistentie te bewaren moet je de juiste waarde van deze variabele dus telkens afleiden en dat doe je met een functie. Zo geeft `kin_energy` de kinetische energie terug van het deeltje door die af te leiden van de variabelen `m` en `v`.
 
 Buiten `ParticleClass` voegen we twee functies toe, die je ook al hebt gezien. De eerste heet `collide_detection` en detecteert of twee deeltjes onderling overlappen en dus botsen. De tweede heet `particle_collision` en berekent de nieuwe snelheden van de twee deeltjes ten gevolge van hun botsing.
+<!-- #endregion -->
 
 ```python editable=true slideshow={"slide_type": ""} tags=["NB2_init"]
 # Maken van de class
@@ -187,6 +236,18 @@ Jouw antwoord hier...
 ### YOUR CODE HERE ###
 ```
 
+
+Alle deeltjes hebben dezelfde snelheidsgrootte V_0.
+De verticale snelheid wordt zo gekozen dat
+$v_x^2+v_y^2=V_0^2$. De bewegingsrichtingen verschillen wel.
+
+De x- en y-posities worden onafhankelijk uniform gekozen tussen
+$-\mathrm{BOX\_SIZE\_0}/2+\mathrm{RADIUS}$ en
+$\mathrm{BOX\_SIZE\_0}/2-\mathrm{RADIUS}$.
+Daardoor zijn de startposities uniform willekeurig verdeeld over
+het toegestane gebied. Dat betekent niet dat ze precies even ver
+uit elkaar staan.
+
 ```python tags=["NB2_init"] editable=true slideshow={"slide_type": ""}
 def create_particles(particles):
     ''' Leegmaken en opnieuw aanmaken van deeltjes '''
@@ -212,6 +273,12 @@ Leg uit hoe er in onderstaande code wordt voorkomen dat de botsing tussen twee d
 Jouw antwoord hier...
 ### YOUR CODE HERE ###
 ```
+
+
+De binnenste lus begint bij j = i + 1. Daardoor worden alleen
+paren met j > i gecontroleerd. Elk paar deeltjes wordt per
+aanroep van de functie maximaal één keer afgehandeld.
+Het omgekeerde paar en een botsing met zichzelf worden overgeslagen.
 
 ```python editable=true slideshow={"slide_type": ""} tags=["NB2_init"]
 def handle_collisions(particles):
@@ -310,19 +377,29 @@ Om te controleren of onze code werkt passen we nu de code aan.
 Voeg aan de simulatie een regel toe die voor elke tijdstap bepaalt wat de totale kinetische energie is voor alle deeltjes en neem deze waarde op in een array die bij elke tijdstap met één element groeit in lengte. Maak vervolgens een plot van de totale kinetische energie als functie van de tijd gedurende een simulatie van 100 tijdstappen.
 ```
 
-```python tags=["NB2_ex7"]
+```python
 # plotten van kinetische energie als functie van tijd
-
 particles = []
 energy_tot = []
 create_particles(particles)
+
 for i in range(100):
     take_time_step(particles)
-    # voeg de som van de kinetische energie in deze stap toe aan energy_tot 
-    ### YOUR CODE HERE ###
 
-# plot de figuur van de kinetische energie als functie van de tijd. 
-### YOUR CODE HERE ###
+    # Tel de bewegingsenergie van alle deeltjes op
+    totale_energie = sum(p.kin_energy for p in particles)
+    energy_tot.append(totale_energie)
+
+# De eerste opgeslagen energie hoort bij tijd DT
+tijd = np.arange(1, 101) * DT
+
+plt.figure()
+plt.plot(tijd, energy_tot)
+plt.xlabel("Tijd (simulatie-eenheid)")
+plt.ylabel("Totale kinetische energie (simulatie-eenheid)")
+plt.title("Controle van energiebehoud")
+plt.grid()
+plt.show()
 ```
 
 ```{exercise} 
@@ -335,6 +412,25 @@ Jouw antwoord hier...
 ### YOUR CODE HERE ###
 ```
 
+```python
+energie = np.asarray(energy_tot)
+verschil = energie - energie[0]
+
+print(f"Totale energiespreiding: {np.ptp(energie):.3e}")
+print(
+    f"Relatieve energiespreiding: "
+    f"{np.ptp(energie) / abs(energie[0]):.3e}"
+)
+
+plt.figure()
+plt.plot(tijd, verschil)
+plt.xlabel("Tijd (simulatie-eenheid)")
+plt.ylabel("Energie − beginwaarde (simulatie-eenheid)")
+plt.title("Kleine variaties in de energie")
+plt.ticklabel_format(axis="y", style="sci", scilimits=(0, 0))
+plt.grid()
+plt.show()
+```
 
 Voor simulaties waarbij de kans op botsingen heel groot is (richting vloeistof), is er een handige methode om de snelheid van je simulatie op te voeren.
 In onderstaande code wordt daar een voorbeeld van gegeven.
