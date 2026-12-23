@@ -160,12 +160,19 @@ Maak een alternatieve vorm van de functie `create_particles` die alle deeltjes e
 ```
 
 ```python tags=["NB4_uniform_particles"]
-# jouw antwoord
-
 def create_uniform_particles(particles):
     """ Leegmaken en opnieuw aanmaken van deeltjes met uniforme snelheid in lijst """
     particles.clear()
-    ### YOUR CODE HERE ###
+
+    for i in range(N):
+        pos = np.random.uniform(
+            -BOX_SIZE_0 / 2 + RADIUS,
+            BOX_SIZE_0 / 2 - RADIUS,
+            2
+        )
+        particles.append(
+            ParticleClass(m=1.0, v=[0, V_0], r=pos, R=RADIUS)
+        )
 ```
 
 
@@ -175,12 +182,32 @@ Creëer `N` deeltjes met deze functie en plot hiervan de kinetische energie in d
 ```
 
 ```python tags=["NB4_numsteps"]
-# Jouw antwoord
+# Tijd voor tweemaal de lengte van de doos
+num_steps = int(np.ceil(2 * BOX_SIZE_0 / (V_0 * DT)))
 
-#def calculate_num_steps():
-#    return ...
+particles = []
+create_uniform_particles(particles)
 
-### YOUR CODE HERE ###
+energie_x = []
+energie_y = []
+
+for i in range(num_steps + 1):
+    energie_x.append(sum(0.5 * p.m * p.v[0]**2 for p in particles))
+    energie_y.append(sum(0.5 * p.m * p.v[1]**2 for p in particles))
+
+    if i < num_steps:
+        take_time_step(particles)
+
+tijd = np.arange(num_steps + 1) * DT
+
+plt.figure()
+plt.plot(tijd, energie_x, label="Energie in x-richting")
+plt.plot(tijd, energie_y, label="Energie in y-richting")
+plt.xlabel("Tijd (simulatie-eenheid)")
+plt.ylabel("Kinetische energie (simulatie-eenheid)")
+plt.legend()
+plt.grid()
+plt.show()
 ```
 
 <!-- #region tags=[] -->
@@ -369,8 +396,29 @@ for i in range(5000):
 
 norm_counts = tot_counts / 20
 
-def maxwell2d(v,a):
-### YOUR CODE HERE ###
+def maxwell2d(v, a):
+    return 2 * a * v * np.exp(-a * v**2)
+
+# Middens van de histogramvakken
+bin_midden = (bins[:-1] + bins[1:]) / 2
+
+# Fit de verdeling
+fit, onzekerheid = curve_fit(
+    maxwell2d, bin_midden, norm_counts,
+    p0=[1 / V_0**2], bounds=(0, np.inf)
+)
+a = fit[0]
+
+# Temperatuur in simulatie-eenheden: k_B = 1
+temperatuur = particles[0].m / (2 * a)
+print("Temperatuur uit de fit:", temperatuur)
+
+# Histogram en fit samen tekenen
+v = np.linspace(0, 3 * V_0, 200)
+plt.stairs(norm_counts, bins, label="Simulatie")
+plt.plot(v, maxwell2d(v, a), label="Maxwell-Boltzmannfit")
+plt.legend()
+plt.show()
 ```
 
 ```{exercise}
