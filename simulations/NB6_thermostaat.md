@@ -1,3 +1,28 @@
+---
+jupyter:
+  jupytext:
+    notebook_metadata_filter: kernelspec,language_info,jupytext
+    text_representation:
+      extension: .md
+      format_name: markdown
+      format_version: '1.3'
+      jupytext_version: 1.19.5
+  kernelspec:
+    display_name: Python 3 (ipykernel)
+    language: python
+    name: python3
+  language_info:
+    codemirror_mode:
+      name: ipython
+      version: 3
+    file_extension: .py
+    mimetype: text/x-python
+    name: python
+    nbconvert_exporter: python
+    pygments_lexer: ipython3
+    version: 3.14.7
+---
+
 # NB 6: Thermostaat
 
 ```{warning}
@@ -51,6 +76,11 @@ DT = 0.1 * RADIUS / V_0      # Tijdstap in ps (kort om geen botsing te missen)
 V_PISTON_0 = -0.02 * V_0      # Startsnelheid van zuiger 
 # (negatief betekent zowel links als rechts naar binnen gericht)
 k_B = 1.38E-23
+
+# Modelmassa 1 stelt een luchtmolecuul van ongeveer 29 u voor.
+massa_molecuul = 29 * 1.66e-27   # kg
+energie_factor = massa_molecuul * 1000**2  # 1 nm/ps = 1000 m/s
+druk_factor = massa_molecuul * 1e24       # 2D-druk naar N/m
 ```
 
 De klasse voor het gasmolecuul met de interacties:
@@ -115,14 +145,40 @@ def left_right_collision(particle: ParticleClass):
     """ verzorgen van botsingen met wand links en rechts, die als zuiger kunnen bewegen """
     global box_length, v_piston, impulse_outward, work
     if particle.r[0] > box_length/2 - particle.R:
-        # kopieer de correcte code van de functie zoals je die in het vorige werkblad hebt opgesteld
-        ### YOUR CODE HERE ###
+        particle.r[0] = box_length/2 - particle.R
+        if particle.v[0] > v_piston:
+            stoot = 2 * particle.m * (particle.v[0] - v_piston)
+            impulse_outward += stoot
+            particle.v[0] = 2 * v_piston - particle.v[0]
+            work += v_piston * stoot
     elif particle.r[0] < -box_length/2 + particle.R:
-        # kopieer de correcte code van de functie zoals je die in het vorige werkblad hebt opgesteld
-        ### YOUR CODE HERE ###
+        particle.r[0] = -box_length/2 + particle.R
+        if particle.v[0] < -v_piston:
+            stoot = 2 * particle.m * (-v_piston - particle.v[0])
+            impulse_outward += stoot
+            particle.v[0] = -2 * v_piston - particle.v[0]
+            work += v_piston * stoot
 
-    return temp
-        
+
+def create_particles(particles):
+    """ Leegmaken en opnieuw aanmaken van deeltjes in lijst """
+    particles.clear()
+    for i in range(N):
+        vx = np.random.uniform(-V_0, V_0)
+        vy = np.random.choice([-1, 1]) * np.sqrt(V_0**2 - vx**2)
+        x = np.random.uniform(-box_length/2 + RADIUS, box_length/2 - RADIUS)
+        y = np.random.uniform(-box_height/2 + RADIUS, box_height/2 - RADIUS)
+        particles.append(ParticleClass(m=1.0, v=[vx, vy], r=[x, y], R=RADIUS))
+
+
+def temperature(particles) -> float:
+    """ Temperatuur in kelvin voor een gas met twee vrijheidsgraden """
+    energie = 0.0
+    for p in particles:
+        energie += p.kin_energy
+    return energie / len(particles) * energie_factor / k_B
+
+
 def handle_collisions(particles):
     """ alle onderlinge botsingen afhandelen voor deeltjes in lijst """
     num_particles = len(particles)
@@ -147,8 +203,7 @@ def take_time_step(particles):
     for p in particles:
         p.update_position()
     handle_collisions(particles)
-    handle_walls(particles)  
-
+    handle_walls(particles)
 ```
 
 ## Test code
@@ -172,24 +227,26 @@ create_particles(particles)     # resetten deeltjes
 for i in range(stepcount):
     take_time_step(particles)
     volumes[i] = box_length * box_height
-    pressures[i] = pressure * 28 * 1.7E-27 * 1E24
+    pressures[i] = pressure * druk_factor
     temperatures[i] = temperature(particles)
 
 fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(12, 3))
-ax1.set_xlabel('Volume')
-ax1.set_ylabel('Pressure')
-ax2.set_xlabel('Volume')
-ax2.set_ylabel('Temperature')
-ax3.set_xlabel('Pressure')
-ax3.set_ylabel('Temperature')
+ax1.set_xlabel('Oppervlakte (nm²)')
+ax1.set_ylabel('Druk (N/m)')
+ax2.set_xlabel('Oppervlakte (nm²)')
+ax2.set_ylabel('Temperatuur (K)')
+ax3.set_xlabel('Druk (N/m)')
+ax3.set_ylabel('Temperatuur (K)')
 
-fig.tight_layout
+fig.tight_layout()
 
 ax1.plot(volumes, pressures, '-r')
 ax2.plot(volumes, temperatures, '-b')
 ax3.plot(pressures, temperatures, 'r--')
 plt.subplots_adjust(wspace=0.3)      # afstand tussen subplots
 plt.show()
+
+print('Begintemperatuur (K):', 0.5 * V_0**2 * energie_factor / k_B)
 ```
 
 Alles alle code netjes is overgenomen, dan zien we de druk, $P \propto V^{-k}$, met een exponent $k > 1$. In het vorige notebook hebben we gezien dat dit komt doordat de zuiger arbeid verricht op het gas en de temperatuur daardoor verhoogt. 
@@ -233,17 +290,23 @@ def top_down_collision(particle: ParticleClass) -> None:
     """ verzorgen van botsingen met wand boven en onder, die als thermostaat kunnen werken """
     global box_height, set_temp, impulse_outward, heat
     if particle.r[1] > box_height/2 - particle.R:
-        v_voor = particle.v
+        v_voor = particle.v.copy()
         kin_voor = particle.kin_energy
         particle.r[1] = box_height/2 - particle.R
         particle.v[1] *= -1
-        ### YOUR CODE HERE ###
+        if set_temp > 0:
+            particle.v *= np.sqrt(set_temp / temperature(particles))
+        impulse_outward += particle.m * abs(particle.v[1] - v_voor[1])
+        heat += particle.kin_energy - kin_voor
     elif particle.r[1] < -box_height/2 + particle.R:
-        v_voor = particle.v
+        v_voor = particle.v.copy()
         kin_voor = particle.kin_energy
         particle.r[1] = -box_height/2 + particle.R
         particle.v[1] *= -1
-        ### YOUR CODE HERE ###
+        if set_temp > 0:
+            particle.v *= np.sqrt(set_temp / temperature(particles))
+        impulse_outward += particle.m * abs(particle.v[1] - v_voor[1])
+        heat += particle.kin_energy - kin_voor
 ```
 
 Met deze nieuwe definitie van de functies, draaien we een simulatie waarin we zowel de temperatuur als de druk plotten als functie van het volume.
@@ -275,6 +338,7 @@ box_length = BOX_SIZE_0         # zetten zuiger terug
 v_piston = V_PISTON_0
 create_particles(particles)     # resetten deeltjes 
 set_temp = temperature(particles)
+energie_start = sum(p.kin_energy for p in particles) * energie_factor
 
 for i in range(N_steps):
     take_time_step(particles)
@@ -284,21 +348,27 @@ for i in range(N_steps):
     heats[i] = heat
     works[i] = work
     if i%500==0:
-        print(i)
+        print('Tijdstappen klaar:', i + 1, 'van', N_steps)
 
 
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3))
-ax1.set_xlabel('Volume')
-ax1.set_ylabel('Pressure')
-ax2.set_xlabel('Volume')
-ax2.set_ylabel('Temperature')
-fig.tight_layout
+ax1.set_xlabel('Oppervlakte (nm²)')
+ax1.set_ylabel('Druk (N/m)')
+ax2.set_xlabel('Oppervlakte (nm²)')
+ax2.set_ylabel('Temperatuur (K)')
+fig.tight_layout()
 
-ax1.plot(volumes, pressures, '-r')
-ax2.plot(volumes, temperatures, '-b')
+ax1.plot(volumes, pressures * druk_factor, '-r')
+ax2.plot(volumes, temperatures, '-b', label='Gas')
+ax2.axhline(set_temp, color='black', linestyle='--', label='Thermostaat')
+ax2.legend()
 
 plt.subplots_adjust(wspace=0.3)   
 plt.show()
+
+print('Temperatuur thermostaat (K):', set_temp)
+print('Gemiddelde gastemperatuur (K):', np.mean(temperatures))
+print('Gastemperatuur aan het einde (K):', temperatures[-1])
 ```
 
 ```{exercise} fit P,V-diagram
@@ -309,55 +379,72 @@ We kiezen hier voor een andere fitfunctie als bij het vorige werkblad. De formul
 Maak daarom weer gebruik van van de extra optie `p0=` in de argumenten van de functie `curve_fit`.
 ```
 
-````{tip}
+```{tip}
 :class: dropdown
-Het zelfstandig afschatten van `p0` is lastig, maar omdat de relatie tussen $p$ en $V$ bekend is, kunnen we wel een eerste stap maken door twee van onze metingen te nemen ($p_0$ en $p_1$ en $V_0$ en $V_1$), delen we die waarden door elkaar en nemen we links en rechts de logaritme krijgen we:
+We schatten de eerste parameters met gemiddelde druk- en oppervlaktewaarden
+uit twee stukken van de bestaande simulatie. Zo verminderen we de invloed
+van toevallige botsingen. Voor P evenredig met V^(-n_init) geldt:
 
-$$
-  log(\frac{p_0}{p_1})=log(\frac{V_0}{V_1})(-n)
-$$
+n_init = -log(p0/p1) / log(V0/V1).
 
-Zo hebben we een schatting ($n_{init}$) voor $n$ gevonden. Door die waarde nu te substitueren vinden we een initiele guess ($a_{init}$) voor de waarde van $a$:
-
-$$
-  a = p_0V_0^{n_{init}}
-$$
-
-Let op het - teken!
-Waar we nog verder rekening mee moeten houden is dat een verkeerde waarde voor $n_{init}$ kan zorgen voor hele grote fouten in $a_{init}$ omdat die exponentieel mee telt.
-Omdat $p$ en $V$ fluctueren door het gering aantal deeltjes kunnen we beter waarden voor sampelen waarbij we een keuze maken moeten tussen grotere sample size voor reduceren van ruis en kleine sampele size om het effect van de zuiger klein te houden:
-
-```python tags=["NB6_7"]
-p0 = np.mean(pressures[100:110])
-p1 = np.mean(pressures[N:N+10])
-V0 = np.mean(volumes[100:110])
-V1 = np.mean(volumes[N:N+10])
-
-n_init = -np.log(p0/p1) / np.log(V0/V1)
-a_init = p0 * V0**(-n_init)
+In de fitfunctie hieronder staat juist de macht n. Daarom gebruiken we
+-n_init als beginwaarde voor n. De verschuiving b stelt een effectieve
+uitgesloten oppervlakte voor.
 ```
 
-```` 
-
-
 ```python tags=["NB6_8"]
-p0 = np.mean(pressures[100:110])
-p1 = np.mean(pressures[-10:])
-V0 = np.mean(volumes[100:110])
-V1 = np.mean(volumes[-10:])
+p0 = np.mean(pressures[500:1000])
+p1 = np.mean(pressures[-500:])
+V0 = np.mean(volumes[500:1000])
+V1 = np.mean(volumes[-500:])
 
 n_init = -np.log(p0/p1) / np.log(V0/V1)
-a_init = p0 * V0**(n_init)
-print(n_init)
-print(a_init)
+# Alleen een beginschatting; de fit bepaalt de uiteindelijke parameters.
+n_init = np.clip(n_init, 0.1, 4.0)
+b_init = N * np.pi * RADIUS**2
+a_init = p0 * (V0 - b_init)**n_init
+print('Beginschatting voor de exponent:', -n_init)
 ```
 
 ```python tags=["NB6_9"]
 def power_law(vol, a, b, n):
-    return a * (vol-b)**n    
+    return a * (vol-b)**n
 
-### YOUR CODE HERE ###
+# Gebruik de bestaande metingen, met gemiddelden om botsingsruis te beperken.
+# De eerste 500 stappen laten we weg vanwege het opbouwen van de drukmeting.
+fit_volumes = []
+fit_pressures = []
+for i in range(500, N_steps, 100):
+    fit_volumes.append(np.mean(volumes[i:i+100]))
+    fit_pressures.append(np.mean(pressures[i:i+100]))
 
+fit_volumes = np.array(fit_volumes)
+fit_pressures = np.array(fit_pressures)
+
+# b moet kleiner blijven dan de kleinste oppervlakte.
+parameters, covariantie = curve_fit(
+    power_law, fit_volumes, fit_pressures,
+    p0=[a_init, b_init, -n_init],
+    bounds=([0, 0, -5], [np.inf, 0.99 * min(volumes), -0.05]),
+    maxfev=20000
+)
+a, b, n = parameters
+
+oppervlakte_fit = np.linspace(min(volumes), max(volumes), 200)
+plt.figure()
+plt.plot(volumes, pressures * druk_factor, color='lightgray', label='Metingen')
+plt.plot(fit_volumes, fit_pressures * druk_factor, 'bo', label='Gemiddelden')
+plt.plot(oppervlakte_fit, power_law(oppervlakte_fit, a, b, n) * druk_factor,
+         'r-', label='Fit')
+plt.xlabel('Oppervlakte (nm²)')
+plt.ylabel('Druk (N/m)')
+plt.legend()
+plt.grid()
+plt.show()
+print('Fitparameter a:', a)
+print('Uitgesloten oppervlakte b (nm²):', b)
+print('Exponent n:', n)
+print('Verwachting voor een ideaal isotherm gas: n = -1 en b = 0.')
 ```
 
 Als alles klopt, zie je dat de exponent van dit $(P,V)$-diagram heel dicht in de buurt zit van het gedrag dat je verwacht. Als je goed kijkt zie je dat de temperatuur voor kleinere volumes een steeds grotere afwijking vertoont. 
@@ -368,7 +455,17 @@ Als je ervan uit kan gaan dat de afvoer van warmte evenredig is met het verschil
 ```
 
 ```{solution} ex-thermostat-06
-### YOUR CODE HERE ###
+De zuigers verrichten tijdens het samenpersen arbeid op het gas. Bij een
+kleinere oppervlakte neemt de druk toe en kan er bij dezelfde zuigersnelheid
+meer energie per tijdseenheid worden toegevoerd. De thermostaat moet dan meer
+warmte afvoeren.
+
+Het warmtecontact vindt alleen bij botsingen met de boven- en onderwand plaats.
+Als de warmteafvoer evenredig is met het temperatuurverschil, is een groter
+temperatuurverschil nodig om de grotere energietoevoer af te voeren. Daarom
+kan de gastemperatuur bij kleine oppervlakten boven de ingestelde temperatuur
+uitkomen. Deze thermostaat houdt de temperatuur dus slechts bij benadering
+constant.
 ```
 
 
@@ -390,8 +487,39 @@ plt.ylabel('Energy [J]')
 # maak de juiste combinatie van `temperatures`, `works`, en `heats` die contstant is. Let daarbij netjes op de eenheden. 
 # plot deze combinatie als functie van de `volumes`.
 
-### YOUR CODE HERE ###
+# In 2D geldt U = N * k_B * T. Warmte naar het gas is positief;
+# arbeid door het gas is positief. De eerste hoofdwet is delta U = Q - W.
+interne_energie = N * k_B * temperatures
+arbeid_J = works * energie_factor
+warmte_J = heats * energie_factor
+energie_som = interne_energie + arbeid_J - warmte_J
+
+plt.plot(volumes, energie_som, label='U + W - Q')
+plt.axhline(energie_start, color='black', linestyle='--', label='Beginenergie')
+plt.ylim(0.95 * energie_start, 1.05 * energie_start)
+plt.legend()
+plt.grid()
+plt.show()
+
+max_fout = np.max(np.abs(energie_som - energie_start))
+print('Grootste afwijking van de beginenergie (J):', max_fout)
+print('Relatieve afwijking:', max_fout / energie_start)
+print('Toegevoerde warmte Q (J):', warmte_J[-1])
+print('Arbeid door het gas W (J):', arbeid_J[-1])
 ```
+
+
+Uitwerking: bij warmte-uitwisseling geldt delta U = Q - W. Daarom moet
+U + W - Q gelijk blijven aan de beginenergie. De grafiek en de afgedrukte
+afwijking controleren dit voor de berekende gegevens. Bij compressie is W
+negatief; wanneer de thermostaat warmte afvoert is Q ook negatief. De
+temperatuur is in kelvin, de energie in joule en de druk in N/m omdat het
+een tweedimensionaal model is.
+
+De fit is een benadering: met 40 deeltjes zijn er drukfluctuaties, de deeltjes
+hebben een eindige grootte en de thermostaat houdt de temperatuur niet perfect
+constant. Bovendien kunnen b en n in deze fit samen variëren. Een fit alleen
+bewijst daarom niet dat het gas ideaal is of dat de exponent exact -1 is.
 
 In het boek wordt uitgelegd dat er maar twee vormen van energieoverdracht zijn van een systeem naar de omgeving. Dit kan via warmteoverdracht of via arbeid.
 Bijzonder is dat deze beide grootheden alleen de snelheid van de moleculen beïnvloeden.
